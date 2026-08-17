@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/bensonOSei/gh-prradar/internal/daemon"
 )
 
 const usage = `gh prradar — your PRs and review requests, in the terminal
@@ -51,8 +53,27 @@ func cmdPoll(args []string, stdout, stderr io.Writer) int {
 }
 
 func cmdDaemon(args []string, stdout, stderr io.Writer) int {
-	fmt.Fprintln(stderr, "not implemented")
-	return 1
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "usage: gh prradar daemon install|uninstall|status")
+		return 1
+	}
+	var err error
+	switch args[0] {
+	case "install":
+		err = daemon.Install(stdout)
+	case "uninstall":
+		err = daemon.Uninstall(stdout)
+	case "status":
+		err = daemon.Status(stdout)
+	default:
+		fmt.Fprintln(stderr, "usage: gh prradar daemon install|uninstall|status")
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
 }
 
 func main() {
