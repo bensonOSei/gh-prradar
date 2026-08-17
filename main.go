@@ -4,8 +4,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
+	"github.com/bensonOSei/gh-prradar/internal/app"
 	"github.com/bensonOSei/gh-prradar/internal/daemon"
+	"github.com/bensonOSei/gh-prradar/internal/github"
+	"github.com/bensonOSei/gh-prradar/internal/notify"
+	"github.com/bensonOSei/gh-prradar/internal/render"
+	"github.com/bensonOSei/gh-prradar/internal/state"
 )
 
 const usage = `gh prradar — your PRs and review requests, in the terminal
@@ -42,14 +48,67 @@ func dispatch(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
+func defaultDeps(stderr io.Writer) (app.Deps, bool) {
+	client, err := github.NewClient()
+	if err != nil {
+		fmt.Fprintln(stderr, "Not logged in to GitHub. Run: gh auth login")
+		return app.Deps{}, false
+	}
+	stateDir, err := state.DefaultStateDir()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return app.Deps{}, false
+	}
+	configDir, err := state.DefaultConfigDir()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return app.Deps{}, false
+	}
+	return app.Deps{
+		Client:    client,
+		Notify:    notify.Send,
+		Now:       time.Now,
+		StateDir:  stateDir,
+		ConfigDir: configDir,
+	}, true
+}
+
 func cmdList(args []string, stdout, stderr io.Writer) int {
-	fmt.Fprintln(stderr, "not implemented")
-	return 1
+	d, ok := defaultDeps(stderr)
+	if !ok {
+		return 1
+	}
+	window, err := app.ResolveWindow(args, d.ConfigDir)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	isTTY := false
+	if f, ok := stdout.(*os.File); ok {
+		if fi, err := f.Stat(); err == nil {
+			isTTY = fi.Mode()&os.ModeCharDevice != 0
+		}
+	}
+	if err := app.List(d, window, render.ShouldColor(isTTY), stdout); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
 }
 
 func cmdPoll(args []string, stdout, stderr io.Writer) int {
-	fmt.Fprintln(stderr, "not implemented")
-	return 1
+	d, ok := defaultDeps(stderr)
+	if !ok {
+		return 0 // poll never fails loudly; launchd must not see crashes
+	}
+	window, err := app.ResolveWindow(args, d.ConfigDir)
+	if err != nil {
+		window = 7
+	}
+	if err := app.Poll(d, window); err != nil {
+		_ = state.AppendLog(d.StateDir, fmt.Sprintf("poll error: %v", err))
+	}
+	return 0
 }
 
 func cmdDaemon(args []string, stdout, stderr io.Writer) int {
