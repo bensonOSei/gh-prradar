@@ -14,7 +14,7 @@ import (
 	"github.com/bensonOSei/gh-prradar/internal/state"
 )
 
-const usage = `gh prradar — your PRs and review requests, in the terminal
+const usage = `gh prradar: your PRs and review requests, in the terminal
 
 Usage:
   gh prradar [list] [--window N]   Show PRs needing your review and your open PRs
