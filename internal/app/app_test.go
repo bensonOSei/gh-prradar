@@ -35,7 +35,7 @@ func (f *fakeClient) Get(path string, response interface{}) error {
 }
 
 // searchFill builds a responder for search paths; requires exported test hook:
-// github package exposes nothing extra — we fill via the concrete response type
+// github package exposes nothing extra - we fill via the concrete response type
 // by matching on the query substring in the path.
 func deps(t *testing.T, c github.Getter) (Deps, *[]notify.Notification) {
 	t.Helper()

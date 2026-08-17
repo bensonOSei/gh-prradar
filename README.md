@@ -1,6 +1,6 @@
 # gh-prradar
 
-Your open GitHub PRs and incoming review requests, in the terminal — with macOS
+Your open GitHub PRs and incoming review requests, in the terminal, with macOS
 desktop notifications when a new review request lands or your PR gets merged.
 
 Terminal companion to the [PR Radar Chrome extension](https://github.com/bensonOSei/pr-radar).
