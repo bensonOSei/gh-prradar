@@ -95,6 +95,7 @@ func Poll(d Deps, windowDays int) error {
 		}
 	}
 
+	var retained []state.PRRef
 	if prev.FirstRunDone {
 		for _, pr := range diff.NewReviewRequests(prev.SeenReviewRequestIDs, rr) {
 			_ = d.Notify(notify.ReviewRequestNotification(pr.Author, pr.Repo, pr.Number, pr.Title, pr.URL))
@@ -102,7 +103,10 @@ func Poll(d Deps, windowDays int) error {
 		for _, ref := range diff.DisappearedMyPRs(prev.OpenMyPRs, mine) {
 			merged, err := github.IsMerged(d.Client, ref.Repo, ref.Number)
 			if err != nil {
-				_ = state.AppendLog(d.StateDir, fmt.Sprintf("merged check failed for %s#%d: %v", ref.Repo, ref.Number, err))
+				if !github.IsNotFound(err) {
+					_ = state.AppendLog(d.StateDir, fmt.Sprintf("merged check failed for %s#%d: %v", ref.Repo, ref.Number, err))
+					retained = append(retained, ref)
+				}
 				continue
 			}
 			if merged {
@@ -113,7 +117,7 @@ func Poll(d Deps, windowDays int) error {
 
 	next := state.State{
 		SeenReviewRequestIDs: diff.UpdatedSeen(prev.SeenReviewRequestIDs, rr),
-		OpenMyPRs:            diff.ToRefs(mine),
+		OpenMyPRs:            append(diff.ToRefs(mine), retained...),
 		LastPollAt:           now,
 		LastAuthErrorNotify:  prev.LastAuthErrorNotify,
 		FirstRunDone:         true,

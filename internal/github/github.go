@@ -142,6 +142,14 @@ func Classify(err error) ErrKind {
 	return ErrNetwork
 }
 
+func IsNotFound(err error) bool {
+	var httpErr *api.HTTPError
+	if errors.As(err, &httpErr) {
+		return httpErr.StatusCode == 404
+	}
+	return false
+}
+
 func NewClient() (Getter, error) {
 	return api.DefaultRESTClient()
 }

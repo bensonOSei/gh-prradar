@@ -135,6 +135,83 @@ func TestPollClosedUnmergedIsSilent(t *testing.T) {
 	}
 }
 
+func TestPollMergedCheckTransientErrorRetainsRefForRetry(t *testing.T) {
+	d, sent := deps(t, nil)
+	seed := state.State{
+		FirstRunDone: true,
+		OpenMyPRs:    []state.PRRef{{ID: 7, Number: 3, Repo: "a/b", Title: "Ship it", URL: "u"}},
+	}
+	if err := state.SaveState(d.StateDir, seed); err != nil {
+		t.Fatal(err)
+	}
+
+	// Poll 1: PR disappeared from mine, merged check fails transiently (500).
+	c := searchClient(nil, nil)
+	c.mergedErr = map[string]error{"repos/a/b/pulls/3": &api.HTTPError{StatusCode: 500}}
+	d.Client = c
+	if err := Poll(d, 7); err != nil {
+		t.Fatal(err)
+	}
+	if len(*sent) != 0 {
+		t.Fatalf("transient merged-check error must not notify, sent %+v", *sent)
+	}
+	s, err := state.LoadState(d.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, ref := range s.OpenMyPRs {
+		if ref.ID == 7 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("ref must be retained in state for retry, got %+v", s.OpenMyPRs)
+	}
+
+	// Poll 2: same state, merged check now succeeds with merged=true.
+	*sent = nil
+	c2 := searchClient(nil, nil)
+	c2.merged = map[string]bool{"repos/a/b/pulls/3": true}
+	d.Client = c2
+	if err := Poll(d, 7); err != nil {
+		t.Fatal(err)
+	}
+	if len(*sent) != 1 || !strings.Contains((*sent)[0].Title, "Merged: b#3") {
+		t.Fatalf("want exactly one Merged notification on retry, sent %+v", *sent)
+	}
+}
+
+func TestPollMergedCheckNotFoundDropsRefSilently(t *testing.T) {
+	d, sent := deps(t, nil)
+	seed := state.State{
+		FirstRunDone: true,
+		OpenMyPRs:    []state.PRRef{{ID: 7, Number: 3, Repo: "a/b", Title: "Ship it", URL: "u"}},
+	}
+	if err := state.SaveState(d.StateDir, seed); err != nil {
+		t.Fatal(err)
+	}
+
+	c := searchClient(nil, nil)
+	c.mergedErr = map[string]error{"repos/a/b/pulls/3": &api.HTTPError{StatusCode: 404}}
+	d.Client = c
+	if err := Poll(d, 7); err != nil {
+		t.Fatal(err)
+	}
+	if len(*sent) != 0 {
+		t.Fatalf("404 on merged check must not notify, sent %+v", *sent)
+	}
+	s, err := state.LoadState(d.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range s.OpenMyPRs {
+		if ref.ID == 7 {
+			t.Fatalf("ref must NOT be retained when merged check 404s, got %+v", s.OpenMyPRs)
+		}
+	}
+}
+
 func TestPollAuthErrorThrottled(t *testing.T) {
 	d, sent := deps(t, &fakeClient{err: &api.HTTPError{StatusCode: 401}})
 	_ = state.SaveState(d.StateDir, state.State{FirstRunDone: true})
@@ -170,8 +247,9 @@ func TestPollNetworkErrorSilentAndStatePreserved(t *testing.T) {
 
 // searchClient returns a fake whose search responses contain the given PRs.
 type stubClient struct {
-	rr, mine []github.PR
-	merged   map[string]bool
+	rr, mine  []github.PR
+	merged    map[string]bool
+	mergedErr map[string]error
 }
 
 func searchClient(rr, mine []github.PR) *stubClient {
@@ -179,6 +257,9 @@ func searchClient(rr, mine []github.PR) *stubClient {
 }
 
 func (s *stubClient) Get(path string, response interface{}) error {
+	if err, ok := s.mergedErr[path]; ok {
+		return err
+	}
 	if v, ok := s.merged[path]; ok {
 		// pullResponse is unexported in github pkg; fill via JSON round trip below.
 		fillJSON(response, map[string]interface{}{"merged": v})

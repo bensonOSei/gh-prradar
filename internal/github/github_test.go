@@ -100,6 +100,22 @@ func TestIsMerged(t *testing.T) {
 	}
 }
 
+func TestIsNotFound(t *testing.T) {
+	cases := []struct {
+		err  error
+		want bool
+	}{
+		{&api.HTTPError{StatusCode: 404}, true},
+		{&api.HTTPError{StatusCode: 500}, false},
+		{errors.New("dial tcp: no route"), false},
+	}
+	for _, c := range cases {
+		if got := IsNotFound(c.err); got != c.want {
+			t.Fatalf("IsNotFound(%v) = %v, want %v", c.err, got, c.want)
+		}
+	}
+}
+
 func TestClassify(t *testing.T) {
 	cases := []struct {
 		err  error
