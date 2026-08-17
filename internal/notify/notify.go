@@ -42,7 +42,7 @@ func AuthErrorNotification() Notification {
 }
 
 func TerminalNotifierArgs(n Notification) []string {
-	args := []string{"-title", n.Title, "-message", n.Body, "-group", "prradar", "-sender", "com.apple.Terminal"}
+	args := []string{"-title", n.Title, "-message", n.Body, "-group", "prradar"}
 	if n.URL != "" {
 		args = append(args, "-open", n.URL)
 	}

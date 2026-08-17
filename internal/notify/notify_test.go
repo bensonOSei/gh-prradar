@@ -30,6 +30,9 @@ func TestTerminalNotifierArgs(t *testing.T) {
 			t.Fatalf("args %v missing %q", args, want)
 		}
 	}
+	if strings.Contains(joined, "-sender") {
+		t.Fatalf("args must not contain -sender flag: %v", args)
+	}
 }
 
 func TestTerminalNotifierArgsNoURL(t *testing.T) {
