@@ -22,8 +22,27 @@ Optional, for clickable notifications: `brew install terminal-notifier`
     gh prradar daemon install    # background poller: notifications every 2 minutes
     gh prradar daemon status
     gh prradar daemon uninstall
+    gh prradar autoapprove dry-run   # log what it would approve, approve nothing
+    gh prradar autoapprove enable    # approve gitops image-tag PRs automatically
+    gh prradar autoapprove status
+    gh prradar autoapprove disable
 
 Notifications: new review requests (click opens the PR when terminal-notifier
 is installed) and your own PRs getting merged. First run seeds silently.
+
+## Auto-approve
+
+Off by default. When enabled, a review request on
+`FidoMoney/engineering-team-gitops` is approved automatically about a minute
+after it arrives, but only when the whole diff is image tags: every changed
+file must be a modified `kustomization.yaml`, every changed line must be a
+`newTag:` entry or a YAML comment, and there must be at least one real tag
+change. Anything else waits for you. This includes production overlays, and it
+applies to pull requests from any author, not just your own. Approval is
+pinned to the exact commit that was checked, so a push during that minute
+restarts the clock.
+
+Start with `dry-run` and read `~/.local/state/prradar/poll.log` for a few days
+before enabling it.
 
 State: `~/.local/state/prradar/` · Config: `~/.config/prradar/config.json`

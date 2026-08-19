@@ -29,3 +29,23 @@ func TestDispatchHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestDispatchAutoApproveRejectsBadArgs(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := dispatch([]string{"autoapprove"}, &out, &errOut); code != 1 {
+		t.Fatalf("bare autoapprove should fail, got %d", code)
+	}
+	if !strings.Contains(errOut.String(), "enable") {
+		t.Fatalf("usage should list the subcommands, got %q", errOut.String())
+	}
+	errOut.Reset()
+	if code := dispatch([]string{"autoapprove", "bogus"}, &out, &errOut); code != 1 {
+		t.Fatalf("unknown subcommand should fail, got %d", code)
+	}
+}
+
+func TestUsageMentionsAutoApprove(t *testing.T) {
+	if !strings.Contains(usage, "autoapprove") {
+		t.Fatal("usage must document the autoapprove command")
+	}
+}

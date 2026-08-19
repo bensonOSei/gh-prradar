@@ -87,6 +87,69 @@ func TestAppendLog(t *testing.T) {
 	}
 }
 
+func TestAutoApproveDefaultsOff(t *testing.T) {
+	dir := t.TempDir()
+	c := LoadAutoApprove(dir)
+	if c.Enabled || c.DryRun {
+		t.Fatalf("absent config must mean off, got %+v", c)
+	}
+}
+
+func TestSaveAutoApprovePreservesWindow(t *testing.T) {
+	dir := t.TempDir()
+	if err := SaveWindowDays(dir, 14); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveAutoApprove(dir, AutoApproveConfig{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadWindowDays(dir); got != 14 {
+		t.Fatalf("window clobbered: got %d, want 14", got)
+	}
+	if c := LoadAutoApprove(dir); !c.Enabled || c.DryRun {
+		t.Fatalf("got %+v, want enabled only", c)
+	}
+}
+
+func TestSaveWindowDaysPreservesAutoApprove(t *testing.T) {
+	dir := t.TempDir()
+	if err := SaveAutoApprove(dir, AutoApproveConfig{Enabled: true, DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveWindowDays(dir, 3); err != nil {
+		t.Fatal(err)
+	}
+	c := LoadAutoApprove(dir)
+	if !c.Enabled || !c.DryRun {
+		t.Fatalf("auto-approve clobbered: got %+v", c)
+	}
+}
+
+func TestStateRoundTripsPendingAndApproved(t *testing.T) {
+	dir := t.TempDir()
+	seen := time.Date(2026, 8, 19, 9, 14, 2, 0, time.UTC)
+	in := State{
+		PendingApprovals: []PendingApproval{{ID: 1, Repo: "a/b", Number: 7, HeadSHA: "abc", FirstSeenAt: seen}},
+		Approved:         []ApprovedRecord{{ID: 2, HeadSHA: "def"}},
+	}
+	if err := SaveState(dir, in); err != nil {
+		t.Fatal(err)
+	}
+	out, err := LoadState(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.PendingApprovals) != 1 || out.PendingApprovals[0].HeadSHA != "abc" {
+		t.Fatalf("pending lost: %+v", out.PendingApprovals)
+	}
+	if !out.PendingApprovals[0].FirstSeenAt.Equal(seen) {
+		t.Fatalf("timestamp lost: %v", out.PendingApprovals[0].FirstSeenAt)
+	}
+	if len(out.Approved) != 1 || out.Approved[0].ID != 2 {
+		t.Fatalf("approved lost: %+v", out.Approved)
+	}
+}
+
 func containsAll(s string, subs ...string) bool {
 	for _, sub := range subs {
 		found := false

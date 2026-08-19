@@ -15,6 +15,7 @@ import (
 
 type Deps struct {
 	Client    github.Getter
+	Poster    github.Poster
 	Notify    func(notify.Notification) error
 	Now       func() time.Time
 	StateDir  string
@@ -115,12 +116,16 @@ func Poll(d Deps, windowDays int) error {
 		}
 	}
 
+	runAutoApprove(d, rr, &prev, now)
+
 	next := state.State{
 		SeenReviewRequestIDs: diff.UpdatedSeen(prev.SeenReviewRequestIDs, rr),
 		OpenMyPRs:            append(diff.ToRefs(mine), retained...),
 		LastPollAt:           now,
 		LastAuthErrorNotify:  prev.LastAuthErrorNotify,
 		FirstRunDone:         true,
+		PendingApprovals:     prev.PendingApprovals,
+		Approved:             prev.Approved,
 	}
 	return state.SaveState(d.StateDir, next)
 }

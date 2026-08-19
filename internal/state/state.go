@@ -17,15 +17,37 @@ type PRRef struct {
 }
 
 type State struct {
-	SeenReviewRequestIDs []int64   `json:"seenReviewRequestIds"`
-	OpenMyPRs            []PRRef   `json:"openMyPrs"`
-	LastPollAt           time.Time `json:"lastPollAt"`
-	LastAuthErrorNotify  time.Time `json:"lastAuthErrorNotify"`
-	FirstRunDone         bool      `json:"firstRunDone"`
+	SeenReviewRequestIDs []int64           `json:"seenReviewRequestIds"`
+	OpenMyPRs            []PRRef           `json:"openMyPrs"`
+	LastPollAt           time.Time         `json:"lastPollAt"`
+	LastAuthErrorNotify  time.Time         `json:"lastAuthErrorNotify"`
+	FirstRunDone         bool              `json:"firstRunDone"`
+	PendingApprovals     []PendingApproval `json:"pendingApprovals"`
+	Approved             []ApprovedRecord  `json:"approved"`
+}
+
+type PendingApproval struct {
+	ID          int64     `json:"id"`
+	Repo        string    `json:"repo"`
+	Number      int       `json:"number"`
+	HeadSHA     string    `json:"headSha"`
+	FirstSeenAt time.Time `json:"firstSeenAt"`
+}
+
+type ApprovedRecord struct {
+	ID      int64  `json:"id"`
+	HeadSHA string `json:"headSha"`
 }
 
 type config struct {
-	WindowDays *int `json:"windowDays"`
+	WindowDays        *int  `json:"windowDays"`
+	AutoApprove       *bool `json:"autoApprove"`
+	AutoApproveDryRun *bool `json:"autoApproveDryRun"`
+}
+
+type AutoApproveConfig struct {
+	Enabled bool
+	DryRun  bool
 }
 
 func atomicWrite(path string, data []byte) error {
@@ -72,24 +94,59 @@ func SaveState(dir string, s State) error {
 	return atomicWrite(filepath.Join(dir, "state.json"), b)
 }
 
-func LoadWindowDays(configDir string) int {
+func loadConfig(configDir string) config {
+	var c config
 	b, err := os.ReadFile(filepath.Join(configDir, "config.json"))
 	if err != nil {
-		return 7
+		return c
 	}
-	var c config
-	if err := json.Unmarshal(b, &c); err != nil || c.WindowDays == nil {
+	if err := json.Unmarshal(b, &c); err != nil {
+		return config{}
+	}
+	return c
+}
+
+func saveConfig(configDir string, c config) error {
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicWrite(filepath.Join(configDir, "config.json"), b)
+}
+
+func LoadWindowDays(configDir string) int {
+	c := loadConfig(configDir)
+	if c.WindowDays == nil {
 		return 7
 	}
 	return *c.WindowDays
 }
 
+// SaveWindowDays rewrites only the window, leaving the auto-approve settings
+// as they were. Read-modify-write, because these settings share one file.
 func SaveWindowDays(configDir string, days int) error {
-	b, err := json.MarshalIndent(config{WindowDays: &days}, "", "  ")
-	if err != nil {
-		return err
+	c := loadConfig(configDir)
+	c.WindowDays = &days
+	return saveConfig(configDir, c)
+}
+
+func LoadAutoApprove(configDir string) AutoApproveConfig {
+	c := loadConfig(configDir)
+	var out AutoApproveConfig
+	if c.AutoApprove != nil {
+		out.Enabled = *c.AutoApprove
 	}
-	return atomicWrite(filepath.Join(configDir, "config.json"), b)
+	if c.AutoApproveDryRun != nil {
+		out.DryRun = *c.AutoApproveDryRun
+	}
+	return out
+}
+
+func SaveAutoApprove(configDir string, a AutoApproveConfig) error {
+	c := loadConfig(configDir)
+	c.AutoApprove = &a.Enabled
+	c.AutoApproveDryRun = &a.DryRun
+	return saveConfig(configDir, c)
 }
 
 func DefaultStateDir() (string, error) {
